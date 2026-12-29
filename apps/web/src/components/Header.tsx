@@ -11,9 +11,14 @@ export function Header() {
         <Link to="/" className="text-xl font-bold">
           Mini Shop
         </Link>
-        <Link to="/cart" className="font-medium hover:text-indigo-700">
-          Cart <span aria-live="polite">({count})</span>
-        </Link>
+        <div className="flex gap-6 font-medium">
+          <Link to="/orders" className="hover:text-indigo-700">
+            My orders
+          </Link>
+          <Link to="/cart" className="hover:text-indigo-700">
+            Cart <span aria-live="polite">({count})</span>
+          </Link>
+        </div>
       </nav>
     </header>
   );

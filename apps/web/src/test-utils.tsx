@@ -3,7 +3,7 @@ import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router';
 import { vi } from 'vitest';
 import { App } from './App';
-import type { Product, Quote } from './api/shopApi';
+import type { CreateOrderRequest, Order, OrderStatus, Product, Quote } from './api/shopApi';
 import type { CartItem } from './cart/cartSlice';
 import { saveCart } from './cart/cartStorage';
 import { createStore } from './store';
@@ -18,6 +18,21 @@ export const mug: Product = {
 };
 export const lamp: Product = { ...mug, id: 2, name: 'Lamp', priceCents: 6000, stock: 0 };
 
+export function orderWith(status: OrderStatus): Order {
+  return {
+    id: 'b4c7f9de-3b0b-4a55-9d3c-2f6f4a4d9a10',
+    status,
+    customerName: 'Test Customer',
+    customerEmail: 'customer@example.com',
+    shippingAddress: '1 Test Street',
+    items: [{ productId: 1, name: 'Mug', unitPriceCents: 1000, quantity: 2, lineTotalCents: 2000 }],
+    subtotalCents: 2000,
+    shippingCents: 123,
+    totalCents: 2123,
+    createdAt: '2026-12-29T10:00:00.000Z',
+  };
+}
+
 /** Opens the whole app at an address, with a cart that was saved earlier. */
 export function renderApp(path: string, savedCart: CartItem[] = []) {
   saveCart({ items: savedCart });
@@ -30,11 +45,26 @@ export function renderApp(path: string, savedCart: CartItem[] = []) {
   );
 }
 
-/** A small replacement for the real API. Returns the mock, so a test can change its answers. */
-export function mockApi(products: Product[]) {
+type OrderAnswer = (request: CreateOrderRequest) => Response;
+
+/**
+ * A small replacement for the real API. Returns the mock, so a test can change its answers.
+ * Each POST /orders takes the next function from "orderAnswers".
+ */
+export function mockApi(products: Product[], orderAnswers: OrderAnswer[] = []) {
   const fetchMock = vi.fn(async (request: Request): Promise<Response> => {
     if (request.url.endsWith('/api/products')) {
       return Response.json(products);
+    }
+    if (request.url.includes('/api/orders/')) {
+      return Response.json(orderWith('PENDING'));
+    }
+    if (request.url.endsWith('/api/orders')) {
+      const answer = orderAnswers.shift();
+      if (!answer) {
+        throw new Error('Unexpected order request');
+      }
+      return answer((await request.json()) as CreateOrderRequest);
     }
     const { items } = (await request.json()) as { items: CartItem[] };
     return quoteResponse(items, products);

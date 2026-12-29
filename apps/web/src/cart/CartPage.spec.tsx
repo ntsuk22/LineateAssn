@@ -66,6 +66,7 @@ describe('cart page', () => {
 
     expect(await screen.findByText('Only 3 available')).toBeTruthy();
     expect(screen.getByText('Out of stock')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Checkout' })).toBeNull();
   });
 
   it('offers to remove products that no longer exist', async () => {

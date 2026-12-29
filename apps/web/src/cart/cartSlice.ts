@@ -41,6 +41,9 @@ const cartSlice = createSlice({
     itemsRemoved(state, action: PayloadAction<number[]>) {
       state.items = state.items.filter(({ productId }) => !action.payload.includes(productId));
     },
+    cartCleared(state) {
+      state.items = [];
+    },
   },
   selectors: {
     selectCartItems: (state) => state.items,
@@ -51,5 +54,5 @@ const cartSlice = createSlice({
 });
 
 export const cartReducer = cartSlice.reducer;
-export const { itemAdded, quantityChanged, itemsRemoved } = cartSlice.actions;
+export const { itemAdded, quantityChanged, itemsRemoved, cartCleared } = cartSlice.actions;
 export const { selectCartItems, selectCartCount, selectQuantity } = cartSlice.selectors;
