@@ -1,4 +1,5 @@
-import { Controller, Get, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { Controller, Get, HttpStatus, Logger, Res } from '@nestjs/common';
+import type { Response } from 'express';
 import { PrismaService } from '../database/prisma.service.js';
 
 export interface HealthStatus {
@@ -13,14 +14,14 @@ export class HealthController {
   constructor(private readonly prisma: PrismaService) {}
 
   @Get()
-  async check(): Promise<HealthStatus> {
+  async check(@Res({ passthrough: true }) response: Response): Promise<HealthStatus> {
     try {
       await this.prisma.$queryRaw`SELECT 1`;
+      return { status: 'ok', database: 'up' };
     } catch (error) {
       this.logger.error('Database health check failed', error);
-      const body: HealthStatus = { status: 'error', database: 'down' };
-      throw new ServiceUnavailableException(body);
+      response.status(HttpStatus.SERVICE_UNAVAILABLE);
+      return { status: 'error', database: 'down' };
     }
-    return { status: 'ok', database: 'up' };
   }
 }
