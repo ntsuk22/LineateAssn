@@ -67,10 +67,14 @@ describe('orders', () => {
   }
 
   /**
-   * Locks the product, sends 5 requests, and unlocks it only when all 5 are waiting in the
+   * Locks the product, sends the requests, and unlocks it only when all of them wait in the
    * database. This guarantees that they overlap, instead of depending on lucky timing.
    */
-  async function sendWhileLocked<T>(product: Product, send: () => Promise<T>): Promise<T> {
+  async function sendWhileLocked<T>(
+    product: Product,
+    requestCount: number,
+    send: () => Promise<T>,
+  ): Promise<T> {
     const { result } = await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT 1 FROM products WHERE id = ${product.id} FOR UPDATE`;
       const pending = send();
@@ -78,7 +82,7 @@ describe('orders', () => {
         const [row] = await prisma.$queryRaw<{ waiting: number }[]>`
           SELECT count(*)::int AS waiting FROM pg_stat_activity
           WHERE datname = current_database() AND wait_event_type = 'Lock'`;
-        expect(row?.waiting).toBe(5);
+        expect(row?.waiting).toBe(requestCount);
       }, 4000);
       // Wrapped in an object: returning the promise itself would wait for it before unlocking.
       return { result: pending };
@@ -229,7 +233,7 @@ describe('orders', () => {
         expectedTotalCents: 3500,
       });
 
-      const responses = await sendWhileLocked(lamp, () =>
+      const responses = await sendWhileLocked(lamp, 5, () =>
         Promise.all(Array.from({ length: 5 }, () => postOrder(body))),
       );
 
@@ -281,6 +285,103 @@ describe('orders', () => {
       expect(countByStatus(responses)).toEqual({ 201: 20 });
       expect(await stockOf(mug)).toBe(80);
       expect(await stockOf(lamp)).toBe(80);
+    });
+  });
+
+  describe('order status', () => {
+    function changeStatus(id: string, action: 'pay' | 'cancel') {
+      return request(app.getHttpServer()).post(`/api/orders/${id}/${action}`);
+    }
+
+    /** One lamp (the last one) and two mugs. */
+    async function createOrder(): Promise<string> {
+      const response = await postOrder(
+        checkout({
+          items: [
+            { productId: mug.id, quantity: 2 },
+            { productId: lamp.id, quantity: 1 },
+          ],
+          expectedTotalCents: 5000,
+        }),
+      );
+      expect(response.status).toBe(201);
+      return (response.body as OrderResponse).id;
+    }
+
+    it('pays an order and keeps its items reserved', async () => {
+      const id = await createOrder();
+
+      const response = await changeStatus(id, 'pay');
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({ id, status: 'PAID' });
+      expect(await stockOf(lamp)).toBe(0);
+    });
+
+    it('cancels an order and returns its items to stock', async () => {
+      const id = await createOrder();
+
+      const response = await changeStatus(id, 'cancel');
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({ id, status: 'CANCELLED' });
+      expect(await stockOf(mug)).toBe(5);
+      expect(await stockOf(lamp)).toBe(1);
+    });
+
+    it('does not cancel a paid order', async () => {
+      const id = await createOrder();
+      await changeStatus(id, 'pay');
+
+      const response = await changeStatus(id, 'cancel');
+
+      expect(response.status).toBe(409);
+      expect(response.body).toMatchObject({
+        code: 'INVALID_STATUS_CHANGE',
+        details: { status: 'PAID' },
+      });
+      expect(await stockOf(lamp)).toBe(0);
+    });
+
+    it('does not pay a cancelled order', async () => {
+      const id = await createOrder();
+      await changeStatus(id, 'cancel');
+
+      const response = await changeStatus(id, 'pay');
+
+      expect(response.status).toBe(409);
+      expect(response.body).toMatchObject({ details: { status: 'CANCELLED' } });
+    });
+
+    it('returns stock once when two cancel requests arrive at the same time', async () => {
+      const id = await createOrder();
+
+      const responses = await sendWhileLocked(lamp, 2, () =>
+        Promise.all([changeStatus(id, 'cancel'), changeStatus(id, 'cancel')]),
+      );
+
+      expect(countByStatus(responses)).toEqual({ 200: 2 });
+      expect(await stockOf(mug)).toBe(5);
+      expect(await stockOf(lamp)).toBe(1);
+    });
+
+    it('accepts only one of pay and cancel sent at the same time', async () => {
+      const id = await createOrder();
+
+      const [paid, cancelled] = await Promise.all([
+        changeStatus(id, 'pay'),
+        changeStatus(id, 'cancel'),
+      ]);
+
+      expect(countByStatus([paid, cancelled])).toEqual({ 200: 1, 409: 1 });
+      expect(await stockOf(lamp)).toBe(paid.status === 200 ? 0 : 1);
+    });
+
+    it('returns 404 for an order that does not exist', async () => {
+      const response = await changeStatus(randomUUID(), 'cancel');
+
+      expect(response.status).toBe(404);
+      expect(response.body).toMatchObject({ code: 'ORDER_NOT_FOUND' });
     });
   });
 
