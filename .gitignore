@@ -1,0 +1,19 @@
+# Personal planning notes
+plan.md
+
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Local configuration (.env.example is committed)
+.env
+.env.*
+!.env.example
+
+# Test reports, logs, submission archive
+playwright-report/
+test-results/
+*.log
+*.zip
