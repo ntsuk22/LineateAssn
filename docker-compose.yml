@@ -1,0 +1,63 @@
+# Starts the complete shop on http://localhost:8080:  docker compose up --build
+
+x-database-url:
+  &database-url # Only for this local demo. The database cannot be reached from outside Docker.
+  DATABASE_URL: postgresql://postgres:postgres@db:5432/shop
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: shop
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      # With -h: on the first start, PostgreSQL runs for a moment without network access.
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres']
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  # Runs once and stops: creates the tables and adds missing sample products.
+  setup:
+    build:
+      context: .
+      target: build
+    command: ['npm', 'run', 'db:setup']
+    environment: *database-url
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    build:
+      context: .
+      target: api
+    environment: *database-url
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        # The quotes are needed: without them, YAML reads " : " as a key and a value.
+        - "fetch('http://127.0.0.1:3000/api/health').then((response) => process.exit(response.ok ? 0 : 1))"
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  web:
+    build:
+      context: .
+      target: web
+    ports:
+      - '127.0.0.1:8080:80'
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  db-data:
