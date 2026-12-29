@@ -6,3 +6,59 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+// Money is stored as whole cents to avoid rounding errors.
+// Extra rules (no negative stock, no zero quantity, ...) are CHECK constraints
+// in the migration, because Prisma's schema language cannot express them.
+
+model Product {
+  id          Int         @id @default(autoincrement())
+  name        String      @unique
+  description String
+  imageUrl    String      @map("image_url")
+  priceCents  Int         @map("price_cents")
+  stock       Int
+  orderItems  OrderItem[]
+
+  @@map("products")
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  CANCELLED
+
+  @@map("order_status")
+}
+
+model Order {
+  id              String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  status          OrderStatus @default(PENDING)
+  customerName    String      @map("customer_name")
+  customerEmail   String      @map("customer_email")
+  shippingAddress String      @map("shipping_address")
+  subtotalCents   Int         @map("subtotal_cents")
+  shippingCents   Int         @map("shipping_cents")
+  totalCents      Int         @map("total_cents")
+  // Sent by the client, so repeating one checkout request cannot create two orders.
+  idempotencyKey  String      @unique @map("idempotency_key") @db.Uuid
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  items           OrderItem[]
+
+  @@map("orders")
+}
+
+model OrderItem {
+  id             Int     @id @default(autoincrement())
+  orderId        String  @map("order_id") @db.Uuid
+  productId      Int     @map("product_id")
+  // Copied at purchase time, so later product changes do not alter old orders.
+  productName    String  @map("product_name")
+  unitPriceCents Int     @map("unit_price_cents")
+  quantity       Int
+  order          Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product        Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@unique([orderId, productId])
+  @@map("order_items")
+}
