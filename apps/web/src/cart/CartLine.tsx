@@ -1,5 +1,5 @@
 import type { QuoteLine } from '../api/shopApi';
-import { formatCents } from '../money';
+import { formatCents } from '../format';
 import { useAppDispatch } from '../store';
 import { itemsRemoved, quantityChanged } from './cartSlice';
 import { QuantityInput } from './QuantityInput';
