@@ -3,7 +3,7 @@ import type { CartItem } from '../cart/cart.schema.js';
 import { calculateQuote } from '../cart/pricing.js';
 import { AppError } from '../common/app-error.js';
 import { PrismaService } from '../database/prisma.service.js';
-import type { Prisma } from '../generated/prisma/client.js';
+import type { OrderStatus, Prisma } from '../generated/prisma/client.js';
 import type { CreateOrderRequest } from './order.schema.js';
 
 const withItems = {
@@ -16,8 +16,8 @@ type OrderWithItems = Prisma.OrderGetPayload<typeof withItems>;
 export class OrdersService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async findOne(id: string): Promise<OrderWithItems> {
-    const order = await this.prisma.order.findUnique({ where: { id }, ...withItems });
+  async findOne(id: string, db: Prisma.TransactionClient = this.prisma): Promise<OrderWithItems> {
+    const order = await db.order.findUnique({ where: { id }, ...withItems });
     if (!order) {
       throw new AppError(HttpStatus.NOT_FOUND, {
         code: 'ORDER_NOT_FOUND',
@@ -97,6 +97,58 @@ export class OrdersService {
       // Buyers of the same product wait for each other, so allow more than the default 2 s and 5 s.
       { maxWait: 10_000, timeout: 10_000 },
     );
+  }
+
+  /** Simulated payment: a real shop would call a payment provider first. */
+  pay(id: string): Promise<OrderWithItems> {
+    return this.prisma.$transaction(async (tx) => {
+      const { order } = await this.leavePending(tx, id, 'PAID');
+      return order;
+    });
+  }
+
+  /** Cancels the order and returns its items to stock, both or neither. */
+  cancel(id: string): Promise<OrderWithItems> {
+    return this.prisma.$transaction(async (tx) => {
+      const { order, changed } = await this.leavePending(tx, id, 'CANCELLED');
+      if (changed) {
+        // The same product sequence as in reserveStock, to avoid deadlocks.
+        const sortedItems = [...order.items].sort((a, b) => a.productId - b.productId);
+        for (const { productId, quantity } of sortedItems) {
+          await tx.product.update({
+            where: { id: productId },
+            data: { stock: { increment: quantity } },
+          });
+        }
+      }
+      return order;
+    });
+  }
+
+  /**
+   * Only a PENDING order can change. Checking and changing the status is one SQL UPDATE, so of
+   * several requests at the same moment only one gets "changed: true". Repeating a finished
+   * action (a double click) is not an error and simply returns the order.
+   */
+  private async leavePending(
+    tx: Prisma.TransactionClient,
+    id: string,
+    newStatus: Exclude<OrderStatus, 'PENDING'>,
+  ): Promise<{ order: OrderWithItems; changed: boolean }> {
+    const { count } = await tx.order.updateMany({
+      where: { id, status: 'PENDING' },
+      data: { status: newStatus },
+    });
+    const order = await this.findOne(id, tx);
+
+    if (order.status !== newStatus) {
+      throw new AppError(HttpStatus.CONFLICT, {
+        code: 'INVALID_STATUS_CHANGE',
+        message: `This order is already ${order.status.toLowerCase()}.`,
+        details: { status: order.status },
+      });
+    }
+    return { order, changed: count === 1 };
   }
 
   /**

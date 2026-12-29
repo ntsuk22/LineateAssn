@@ -1,4 +1,13 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Post,
+} from '@nestjs/common';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
 import { createOrderSchema, type CreateOrderRequest } from './order.schema.js';
 import { toOrderResponse, type OrderResponse } from './order.response.js';
@@ -18,5 +27,17 @@ export class OrdersController {
   @Get(':id')
   async findOne(@Param('id', ParseUUIDPipe) id: string): Promise<OrderResponse> {
     return toOrderResponse(await this.orders.findOne(id));
+  }
+
+  @Post(':id/pay')
+  @HttpCode(HttpStatus.OK)
+  async pay(@Param('id', ParseUUIDPipe) id: string): Promise<OrderResponse> {
+    return toOrderResponse(await this.orders.pay(id));
+  }
+
+  @Post(':id/cancel')
+  @HttpCode(HttpStatus.OK)
+  async cancel(@Param('id', ParseUUIDPipe) id: string): Promise<OrderResponse> {
+    return toOrderResponse(await this.orders.cancel(id));
   }
 }
