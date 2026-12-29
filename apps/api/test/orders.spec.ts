@@ -215,6 +215,20 @@ describe('orders', () => {
     });
   });
 
+  it('rejects a character that PostgreSQL cannot save', async () => {
+    const response = await postOrder(checkout({ customerName: 'Test\u0000' }));
+
+    expect(response.status).toBe(400);
+    expect(response.body).toMatchObject({ details: [{ field: 'customerName' }] });
+  });
+
+  it('rejects a request that is too large', async () => {
+    const response = await postOrder(checkout({ customerName: 'x'.repeat(200_000) }));
+
+    expect(response.status).toBe(413);
+    expect(response.body).toMatchObject({ code: 'PAYLOAD_TOO_LARGE' });
+  });
+
   describe('repeated checkout', () => {
     it('returns the first order when the same request is sent again', async () => {
       const body = checkout();

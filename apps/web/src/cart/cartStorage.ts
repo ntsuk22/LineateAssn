@@ -6,7 +6,7 @@ const STORAGE_KEY = 'mini-shop-cart';
 export function loadCart(): CartState {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]');
-    if (Array.isArray(saved) && saved.every(isCartItem)) {
+    if (Array.isArray(saved) && saved.every(isCartItem) && hasUniqueProducts(saved)) {
       return { items: saved.map(({ productId, quantity }) => ({ productId, quantity })) };
     }
   } catch {
@@ -26,8 +26,14 @@ export function saveCart(cart: CartState): void {
 function isCartItem(value: unknown): value is CartItem {
   const item = value as Partial<CartItem> | null;
   return (
-    Number.isInteger(item?.productId) &&
-    typeof item?.quantity === 'number' &&
+    typeof item?.productId === 'number' &&
+    Number.isInteger(item.productId) &&
+    item.productId > 0 &&
+    typeof item.quantity === 'number' &&
     isValidQuantity(item.quantity)
   );
+}
+
+function hasUniqueProducts(items: CartItem[]): boolean {
+  return new Set(items.map((item) => item.productId)).size === items.length;
 }
