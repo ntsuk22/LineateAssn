@@ -1,8 +1,10 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { CartModule } from './cart/cart.module.js';
 import { validateEnv } from './config/env.js';
 import { DatabaseModule } from './database/database.module.js';
 import { HealthModule } from './health/health.module.js';
+import { ProductsModule } from './products/products.module.js';
 
 @Module({
   imports: [
@@ -10,6 +12,8 @@ import { HealthModule } from './health/health.module.js';
     ConfigModule.forRoot({ isGlobal: true, envFilePath: '../../.env', validate: validateEnv }),
     DatabaseModule,
     HealthModule,
+    ProductsModule,
+    CartModule,
   ],
 })
 export class AppModule {}
