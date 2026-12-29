@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=22.12"
+    "node": "^22.22.3 || ^24.15.0 || >=26.0.0"
   },
   "workspaces": [
     "apps/*"
@@ -36,5 +36,9 @@
     "prettier": "^3.10.3",
     "typescript": "~6.0.2",
     "typescript-eslint": "^8.79.0"
+  },
+  "overrides": {
+    "effect": "^3.22.5",
+    "mysql2": "^3.27.0"
   }
 }
