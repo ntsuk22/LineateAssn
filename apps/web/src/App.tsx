@@ -1,11 +1,20 @@
-import { ConnectionStatus } from './components/ConnectionStatus';
+import { Route, Routes } from 'react-router';
+import { CartPage } from './cart/CartPage';
+import { CatalogPage } from './catalog/CatalogPage';
+import { Header } from './components/Header';
+import { StatusMessage } from './components/StatusMessage';
 
 export function App() {
   return (
-    <main className="mx-auto max-w-xl px-4 py-16 text-slate-900">
-      <h1 className="text-3xl font-bold">Mini Shop</h1>
-      <p className="mt-2 text-slate-600">The project is set up. The shop comes next.</p>
-      <ConnectionStatus />
-    </main>
+    <>
+      <Header />
+      <main className="mx-auto max-w-6xl px-4 py-8">
+        <Routes>
+          <Route index element={<CatalogPage />} />
+          <Route path="cart" element={<CartPage />} />
+          <Route path="*" element={<StatusMessage title="Page not found" linkToCatalog />} />
+        </Routes>
+      </main>
+    </>
   );
 }
