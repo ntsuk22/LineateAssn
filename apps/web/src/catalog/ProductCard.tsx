@@ -1,6 +1,6 @@
 import type { Product } from '../api/shopApi';
 import { itemAdded, MAX_QUANTITY, selectQuantity } from '../cart/cartSlice';
-import { formatCents } from '../money';
+import { formatCents } from '../format';
 import { useAppDispatch, useAppSelector } from '../store';
 
 const LOW_STOCK = 5;

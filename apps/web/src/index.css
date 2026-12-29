@@ -14,4 +14,8 @@
   .button-primary {
     @apply inline-block cursor-pointer rounded-lg bg-indigo-600 px-4 py-2 text-center font-medium text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-600;
   }
+
+  .button-secondary {
+    @apply inline-block cursor-pointer rounded-lg border border-slate-300 bg-white px-4 py-2 text-center font-medium hover:bg-slate-100 disabled:cursor-not-allowed disabled:text-slate-400;
+  }
 }
